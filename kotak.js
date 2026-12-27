@@ -4,7 +4,7 @@ const $ = i => document.getElementById(i), W = 384, TEPI = 10;
 const FONT = '"Noto Sans",Arial,sans-serif';
 const baca = () => { try { return JSON.parse(localStorage.kotak || '{}') } catch { return {} } };
 const awal = { kategori: 'Vape', judul: 'Prebuild Coil', isi: '', lokasi: '', tgl: false, qr: '' };
-const s = Object.assign({ kini: awal, simpan: [], arah: 'lebar', panjang: 80, geser: 0, salin: 1, cara: '' }, baca());
+const s = Object.assign({ kini: awal, simpan: [], arah: 'lebar', panjang: 80, geser: 0, salin: 1, cara: '', format: 'raster' }, baca());
 const tulis = () => { try { localStorage.kotak = JSON.stringify(s) } catch {} };
 const kata = (t, buruk) => { $('k-msg').textContent = t; $('k-msg').className = buruk ? 'bad' : '' };
 let hasil = [];
@@ -72,12 +72,21 @@ function gambar(d) {
 
 function escpos(ls) {                         // GS v 0, dipotong per 96 baris supaya buffer printer kecil tidak penuh
   const o = [0x1b, 0x40, 0x1b, 0x61, 0];
-  const raster = (b, h) => { for (let a = 0; a < h; a += 96) { const n = Math.min(96, h - a); o.push(0x1d, 0x76, 0x30, 0, W / 8, 0, n, 0); for (let y = a; y < a + n; y++) for (let k = 0; k < W; k += 8) { let v = 0; for (let i = 0; i < 8; i++) v = v << 1 | b[y * W + k + i]; o.push(v) } } };
+  const kolom = (b, h) => {                   // ESC * 33: cara lama, 24 baris per lajur, untuk printer yang tidak kenal GS v 0
+    o.push(0x1b, 0x33, 24);
+    for (let a = 0; a < h; a += 24) { o.push(0x1b, 0x2a, 33, W & 255, W >> 8); for (let x = 0; x < W; x++) for (let k = 0; k < 24; k += 8) { let v = 0; for (let i = 0; i < 8; i++) v = v << 1 | (a + k + i < h ? b[(a + k + i) * W + x] : 0); o.push(v) } o.push(10) }
+    o.push(0x1b, 0x32);
+  };
+  const raster = s.format == 'kolom' ? kolom : (b, h) => { for (let a = 0; a < h; a += 96) { const n = Math.min(96, h - a); o.push(0x1d, 0x76, 0x30, 0, W / 8, 0, n, 0); for (let y = a; y < a + n; y++) for (let k = 0; k < W; k += 8) { let v = 0; for (let i = 0; i < 8; i++) v = v << 1 | b[y * W + k + i]; o.push(v) } } };
   const garis = new Uint8Array(W * 34); for (let x = 0; x < W; x++) if (x % 16 < 8) garis[16 * W + x] = garis[17 * W + x] = 1;   // garis potong di antara dua label
   ls.forEach((l, i) => { if (i) raster(garis, 34); raster(l.bits, l.h) });
   o.push(0x1b, 0x64, 3);
   return Uint8Array.from(o);
 }
+
+const tesTeks = () => Uint8Array.from([0x1b, 0x40, ...new TextEncoder().encode('TES CETAK\nCupil Stuff\n1234567890\n'), 10, 10, 10, 10]);
+const catat = t => { const e = $('k-log'); e.textContent = (e.textContent + '\n' + new Date().toLocaleTimeString('id-ID') + ' ' + t).trim().split('\n').slice(-14).join('\n') };
+const jeda = ms => new Promise(r => setTimeout(r, ms));
 
 // --- cara kirim ke printer ---
 const LAYANAN = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
@@ -98,13 +107,13 @@ async function lewatBle(data) {
 }
 async function lewatSerial(data) {             // Bluetooth klasik (SPP) atau port serial; koneksi dibiarkan terbuka supaya data tidak terpotong
   for (let coba = 0; ; coba++) {
-    port ??= (await navigator.serial.getPorts())[0] || await navigator.serial.requestPort();
+    if (!port) { const izin = await navigator.serial.getPorts(); catat('printer diizinkan: ' + izin.length); port = izin[0] || await navigator.serial.requestPort() }
     try {
-      if (!port.writable) { kata('Menghubungkan ke printer…'); await port.open({ baudRate: 9600 }) }
+      if (!port.writable) { kata('Menghubungkan ke printer…'); catat('membuka ' + JSON.stringify(port.getInfo?.() || {})); await port.open({ baudRate: 9600 }); catat('tersambung'); await jeda(700) }
       const w = port.writable.getWriter();
-      try { for (let i = 0; i < data.length; i += 512) await w.write(data.slice(i, i + 512)) } finally { w.releaseLock() }
+      try { for (let i = 0; i < data.length; i += 256) { await w.write(data.slice(i, i + 256)); await jeda(15) } catat('terkirim ' + data.length + ' byte') } finally { w.releaseLock() }
       return;
-    } catch (e) { const lama = port; port = null; try { await lama.close() } catch {} if (coba) throw e }
+    } catch (e) { catat('gagal: ' + e.name + ' ' + e.message); const lama = port; port = null; if (e.name == 'NotFoundError') throw e; try { await lama.close() } catch {} if (coba) throw e }
   }
 }
 async function gantiPrinter() {
@@ -120,17 +129,17 @@ const android = /Android/.test(navigator.userAgent), CARA = [];
   if (android) CARA.push(['rawbt', 'Lewat aplikasi RawBT']);
   if (navigator.bluetooth) CARA.push(['ble', 'Bluetooth LE']);
 }
-async function cetak() {
-  const data = escpos(Array(Math.min(50, Math.max(1, +s.salin || 1))).fill(hasil).flat());
-  $('k-cetak').disabled = true;
+async function cetak(tes) {
+  const data = tes === true ? tesTeks() : escpos(Array(Math.min(50, Math.max(1, +s.salin || 1))).fill(hasil).flat());
+  $('k-cetak').disabled = $('k-tes').disabled = true; catat((tes === true ? 'tes teks' : 'label, ' + s.format) + ' lewat ' + s.cara);
   try {
     if (s.cara == 'rawbt') { lewatRawbt(data); kata('Dikirim ke RawBT.') }
     else { await (s.cara == 'ble' ? lewatBle : lewatSerial)(data); kata('Terkirim ke printer.') }
   } catch (e) {
-    console.error(e);
+    console.error(e); if (s.cara != 'serial') catat('gagal: ' + e.name + ' ' + e.message);
     kata(e.name == 'NotFoundError' ? 'Printer belum dipilih.' : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth LE. Pilih cara cetak lain.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
   }
-  $('k-cetak').disabled = false;
+  $('k-cetak').disabled = $('k-tes').disabled = false;
 }
 
 // --- tampilan ---
@@ -158,7 +167,7 @@ function daftar() {
   $('k-lipat').hidden = !s.simpan.length;
   $('k-kat').replaceChildren(...[...new Set(s.simpan.map(x => x.kategori).filter(Boolean))].map(t => new Option(t, t)));
 }
-const F = ['kategori', 'judul', 'isi', 'lokasi', 'qr'], P = ['arah', 'panjang', 'geser', 'salin', 'cara'];
+const F = ['kategori', 'judul', 'isi', 'lokasi', 'qr'], P = ['arah', 'panjang', 'geser', 'salin', 'cara', 'format'];
 function isiForm() { F.forEach(k => $('k-' + k).value = s.kini[k] || ''); $('k-tgl').checked = !!s.kini.tgl; P.forEach(k => $('k-' + k).value = s[k]); $('k-mm').hidden = s.arah != 'panjang' }
 let tm; const nanti = () => { tulis(); clearTimeout(tm); tm = setTimeout(tampil, 150) };
 F.forEach(k => $('k-' + k).oninput = e => { s.kini[k] = e.target.value; nanti() });
@@ -178,7 +187,9 @@ function petunjuk() {
 $('k-cara').replaceChildren(...CARA.map(([v, t]) => new Option(t, v)));
 if (s.v != 2 || !CARA.some(c => c[0] == s.cara)) s.v = 2, s.cara = CARA[0]?.[0] || '';
 $('k-lcara').hidden = $('k-cetak').hidden = !CARA.length;
-$('k-cetak').onclick = cetak;
+$('k-cetak').onclick = () => cetak();
+$('k-tes').onclick = () => cetak(true);
+$('k-diag').hidden = !CARA.length;
 $('k-ganti').onclick = gantiPrinter;
 const nama = () => 'label-' + ((hasil.length > 1 ? 'kotak' : s.kini.judul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kotak');
 $('k-pdf').onclick = () => resiAlat.simpan(nama() + '.pdf', resiAlat.toPdf(hasil), kata);

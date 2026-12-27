@@ -81,7 +81,9 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <label>Geser cetakan (mm), minus ke kiri<input id="k-geser" type="number" min="-8" max="8" step="0.5"></label>
 <label id="k-lcara">Cara cetak<select id="k-cara"></select></label>
 <p id="k-bantu"></p>
-<div class="dua" style="grid-template-columns:1fr"><button type="button" id="k-ganti" hidden>Pilih printer lain</button></div>
+<div id="k-diag" style="display:grid;gap:12px"><label>Format gambar<select id="k-format"><option value="raster">Standar</option><option value="kolom">Alternatif, untuk printer lama</option></select></label>
+<div class="dua"><button type="button" id="k-tes">Tes cetak teks</button><button type="button" id="k-ganti" hidden>Pilih printer lain</button></div>
+<label>Rincian teknis<pre id="k-log" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--ink)"></pre></label></div>
 </div></details>
 </section>
 <section id="k-out" class="k"></section>

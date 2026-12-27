@@ -90,7 +90,7 @@ const jeda = ms => new Promise(r => setTimeout(r, ms));
 
 // --- cara kirim ke printer ---
 const LAYANAN = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
-let jalur = null, port = null;
+let jalur = null;
 async function lewatBle(data) {
   if (!jalur?.service.device.gatt.connected) {
     const alat = jalur?.service.device || await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: LAYANAN });
@@ -105,20 +105,9 @@ async function lewatBle(data) {
     if (i % 2000 == 0) kata(`Mengirim ${Math.round(i / data.length * 100)}%…`);
   }
 }
-async function lewatSerial(data) {             // Bluetooth klasik (SPP) atau port serial; koneksi dibiarkan terbuka supaya data tidak terpotong
-  for (let coba = 0; ; coba++) {
-    if (!port) { const izin = await navigator.serial.getPorts(); catat('printer diizinkan: ' + izin.length); port = izin[0] || await navigator.serial.requestPort() }
-    try {
-      if (!port.writable) { kata('Menghubungkan ke printer…'); catat('membuka ' + JSON.stringify(port.getInfo?.() || {})); await port.open({ baudRate: 9600 }); catat('tersambung'); await jeda(700) }
-      const w = port.writable.getWriter();
-      try { for (let i = 0; i < data.length; i += 256) { await w.write(data.slice(i, i + 256)); await jeda(15) } catat('terkirim ' + data.length + ' byte') } finally { w.releaseLock() }
-      return;
-    } catch (e) { catat('gagal: ' + e.name + ' ' + e.message); const lama = port; port = null; if (e.name == 'NotFoundError') throw e; try { await lama.close() } catch {} if (coba) throw e }
-  }
-}
-async function gantiPrinter() {
-  try { const baru = await navigator.serial.requestPort(); for (const x of await navigator.serial.getPorts()) if (x != baru) { try { await x.close() } catch {} await x.forget?.() } port = baru; kata('Printer dipilih.') } catch { kata('Printer belum dipilih.', 1) }
-}
+const lewatSerial = data => printerBt.kirim('kotak', data, kata, catat);
+const pesanPilih = e => e.name == 'PrinterSama' ? 'Printer itu sudah dipakai untuk tab lain. Pilih printer yang benar.' : 'Printer belum dipilih.';
+async function gantiPrinter() { try { await printerBt.ganti('kotak'); kata('Printer dipilih.') } catch (e) { kata(pesanPilih(e), 1) } }
 function lewatRawbt(data) {
   let t = ''; for (let i = 0; i < data.length; i += 8192) t += String.fromCharCode(...data.subarray(i, i + 8192));
   location.href = 'intent:base64,' + btoa(t) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
@@ -137,7 +126,7 @@ async function cetak(tes) {
     else { await (s.cara == 'ble' ? lewatBle : lewatSerial)(data); kata('Terkirim ke printer.') }
   } catch (e) {
     console.error(e); if (s.cara != 'serial') catat('gagal: ' + e.name + ' ' + e.message);
-    kata(e.name == 'NotFoundError' ? 'Printer belum dipilih.' : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth LE. Pilih cara cetak lain.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
+    kata(e.name == 'NotFoundError' || e.name == 'PrinterSama' ? pesanPilih(e) : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth LE. Pilih cara cetak lain.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
   }
   $('k-cetak').disabled = $('k-tes').disabled = false;
 }

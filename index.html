@@ -48,7 +48,14 @@ body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-pdf{flex:2;backgrou
 <div class="two"><label>Ukuran label<select id="size"><option value="100x150">100 × 150 mm</option><option value="100x100">100 × 100 mm</option><option value="80x100">80 × 100 mm</option><option value="custom">Ukuran lain</option></select></label>
 <label>Arah resi Shopee<select id="dir"><option value="auto">Otomatis</option><option value="0">Tegak</option><option value="90">Putar 90°</option></select></label></div>
 <div class="two" id="cus" hidden><label>Lebar (mm)<input id="cw" type="number" min="40" max="108" value="100"></label><label>Tinggi (mm)<input id="ch" type="number" min="30" max="300" value="150"></label></div>
-<p style="font-size:14px">File tetap di perangkat ini. Cetak pada skala 100%.</p>
+<p style="font-size:14px">File tetap di perangkat ini. Kalau mencetak dari aplikasi lain, pakai skala 100%.</p>
+<details><summary>Printer label</summary><div>
+<p id="r-bantu"></p>
+<label>Kepekatan cetak<select id="pekat"><option value="">Ikuti printer</option><option value="6">Tipis</option><option value="8">Sedang</option><option value="11">Pekat</option><option value="14">Sangat pekat</option></select></label>
+<div id="r-alat" style="display:grid;gap:12px"><div class="dua"><button type="button" id="r-tes">Tes cetak</button><button type="button" id="r-ganti">Pilih printer lain</button></div>
+<label>Rincian teknis<pre id="r-log" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--ink)"></pre></label></div>
+<div class="dua" style="grid-template-columns:1fr"><button type="button" id="prn" disabled>Unduh file TSPL</button></div>
+</div></details>
 </section>
 <style>
 #out{display:grid;gap:16px}#out figure{margin:0;padding:12px}#out figure>canvas{display:block;width:100%;background:#fff;border-radius:12px}
@@ -58,7 +65,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 .lagi{display:grid;gap:12px;padding-top:4px}.isi .cek{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:var(--ink)}.cek input{width:22px;height:22px;accent-color:var(--ink)}
 .dock{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(460px,calc(100% - 28px));display:none;gap:6px;padding:7px;z-index:5}.siap .dock{display:flex}
 .dock button{flex:1;min-height:48px;border:0;border-radius:15px;background:transparent;font-weight:600;cursor:pointer}.dock button:active{background:var(--field)}.dock button:disabled{opacity:.45}.dock [hidden]{display:none}
-#bagi,#bagi[hidden]+#pdf{flex:2;background:var(--ink);color:var(--bg)}
+#cetak,#cetak[hidden]+#bagi,#cetak[hidden]+#bagi[hidden]+#pdf{flex:2;background:var(--ink);color:var(--bg)}
 </style>
 <section id="out" class="r"></section>
 <section class="kaca atas k">
@@ -90,7 +97,8 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <footer class="kaca" style="grid-column:1/-1;justify-self:center;padding:8px 18px;border-radius:999px;font-size:14px">Build by <a href="https://github.com/TahuTech" target="_blank" rel="noopener" style="color:inherit;font-weight:600">TahuTech</a></footer>
 </main>
 <div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button></div>
-<div class="kaca dock r"><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button><button id="prn" disabled>TSPL</button></div>
+<div class="kaca dock r"><button id="cetak" hidden disabled>Cetak</button><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button></div>
+<script src="bt.js"></script>
 <script src="lib/pdf.min.js"></script>
 <!-- worker dimuat sebagai skrip biasa: pdf.js memakainya langsung tanpa Web Worker lintas-origin -->
 <script src="lib/pdf.worker.min.js"></script>
@@ -261,7 +269,7 @@ function isian(f,redraw){                         // formulir koreksi di bawah l
 
 async function run(){
   if(!files.length)return;const me=++job,[W,H]=dim(),got=[];let gagal=0;
-  for(const b of['bagi','pdf','png','prn'])$(b).disabled=true;
+  for(const b of['cetak','bagi','pdf','png','prn'])$(b).disabled=true;
   say('Membuka PDF…');
   try{
     for(const f of files){
@@ -287,7 +295,7 @@ const pesan=l=>!l.jnt||!l.kecil?'':l.za?' Alamat sangat panjang sehingga hurufny
 function show(){
   $('out').replaceChildren(...labels.map((l,i)=>{const f=document.createElement('figure'),_=f.className='kaca',c=document.createElement('figcaption');c.textContent=l.jnt?`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`:`Label ${i+1}: ${l.mmW} × ${l.mmH} mm, ${l.rot?'diputar 90°':'tegak'}, skala ${l.pct}% dari PDF. ${l.bars} barcode dipertajam.${l.weak?' Ada barcode yang terlalu kecil untuk ukuran ini, coba label lebih besar.':''}`;f.append(canvas(l),c);if(l.form)f.append(isian(l.form,async()=>{const n=await drawJnt(l.form,l.mmW,l.mmH);if(labels[i]!=l)return;n.form=l.form;Object.assign(l,n);f.querySelector('canvas').replaceWith(canvas(l));c.textContent=`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`}));return f}));
   if(!labels.length)return say('Tidak ada resi di PDF ini.',1);
-  say(`${labels.length} label siap.`);if(dls)for(const b of['bagi','pdf','png','prn'])$(b).disabled=false;
+  say(`${labels.length} label siap.`);if(dls)for(const b of['cetak','bagi','pdf','png','prn'])$(b).disabled=false;
 }
 
 const enc=s=>new TextEncoder().encode(s);
@@ -302,14 +310,30 @@ function toPdf(ls){
   const x=n;put(`xref\n0 ${off.length}\n0000000000 65535 f \n${off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer<</Size ${off.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
 }
-const toPrn=ls=>new Blob(ls.flatMap(l=>[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,${Math.ceil(l.w/8)},${l.h},0,`,pack(l),'\r\nPRINT 1\r\n']),{type:'application/octet-stream'});
+const pekat=()=>$('pekat').value?`DENSITY ${$('pekat').value}\r\n`:'';
+const toPrn=ls=>new Blob(ls.flatMap(l=>[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBITMAP 0,0,${Math.ceil(l.w/8)},${l.h},0,`,pack(l),'\r\nPRINT 1\r\n']),{type:'application/octet-stream'});
 const save=async(filename,data)=>{try{await dls.save({filename,data});say('File diunduh.')}catch(e){say('File belum disimpan. Coba lagi.',1)}};
 $('pdf').onclick=()=>save('resi-label.pdf',toPdf(labels));
 $('prn').onclick=()=>save('resi-label.prn',toPrn(labels));
 $('png').onclick=()=>canvas(labels[0]).toBlob(b=>save('resi-label.png',b));
+// cetak langsung ke printer label (TSPL)
+const catatR=t=>{const e=$('r-log');e.textContent=(e.textContent+'\n'+new Date().toLocaleTimeString('id-ID')+' '+t).trim().split('\n').slice(-14).join('\n')};
+const gagalR=e=>say(e.name=='NotFoundError'?'Printer belum dipilih.':e.name=='PrinterSama'?'Itu printer Label Kotak. Pilih Xprinter untuk resi.':'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.',1);
+async function cetakResi(data,nama){
+  const tombol=['cetak','r-tes','r-ganti'],awal=tombol.map(i=>$(i).disabled);tombol.forEach(i=>$(i).disabled=true);catatR(nama);
+  try{await printerBt.kirim('resi',data,say,catatR,{potong:1024,tunggu:10});say('Terkirim ke printer.')}catch(e){console.error(e);gagalR(e)}
+  tombol.forEach((i,n)=>$(i).disabled=awal[n]);
+}
+$('cetak').onclick=async()=>cetakResi(new Uint8Array(await toPrn(labels).arrayBuffer()),labels.length+' label');
+$('r-tes').onclick=()=>{const[W,H]=dim();cetakResi(enc(`SIZE ${W} mm,${H} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBOX 16,16,${W*8-16},${H*8-16},4\r\nTEXT 48,48,"3",0,1,1,"TES CETAK"\r\nTEXT 48,88,"3",0,1,1,"Label ${W} x ${H} mm"\r\nPRINT 1\r\n`),'tes cetak')};
+$('r-ganti').onclick=()=>printerBt.ganti('resi').then(()=>say('Printer dipilih.'),gagalR);
 $('file').onchange=e=>{files=[...e.target.files];run()};
-const keys=['size','cw','ch','dir'];
+const keys=['size','cw','ch','dir'],BT=self.printerBt;
 try{const o=JSON.parse(localStorage.resi||'{}');keys.forEach(k=>o[k]&&($(k).value=o[k]))}catch{}
+$('cetak').hidden=$('r-alat').hidden=!BT.ada;
+$('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':'Browser ini tidak bisa mencetak langsung. Pakai PDF atau tombol Kirim.';
+try{$('pekat').value=localStorage.pekat||''}catch{}
+$('pekat').onchange=()=>{try{localStorage.pekat=$('pekat').value}catch{}};
 $('cus').hidden=$('size').value!='custom';
 keys.forEach(k=>$(k).onchange=()=>{$('cus').hidden=$('size').value!='custom';try{localStorage.resi=JSON.stringify(Object.fromEntries(keys.map(k=>[k,$(k).value])))}catch{}run()});
 dls={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}};

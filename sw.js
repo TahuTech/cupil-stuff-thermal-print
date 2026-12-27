@@ -1,8 +1,10 @@
-// Naikkan VERSI setiap kali isi folder lib/ berubah
-const VERSI = 'resi-v2';
+// Naikkan VERSI setiap kali kotak.js atau isi folder lib/ berubah
+const VERSI = 'resi-v3';
 const ISI = [
  "./",
  "manifest.webmanifest",
+ "kotak.js",
+ "lib/qrcode.js",
  "icon-192.png",
  "icon-512.png",
  "lib/barlow-latin-400-normal.woff2",

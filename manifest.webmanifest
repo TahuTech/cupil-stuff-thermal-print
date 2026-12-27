@@ -49,5 +49,17 @@
     }
    ]
   }
- }
+ },
+ "shortcuts": [
+  {
+   "name": "Label Kotak",
+   "url": "./#kotak",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  }
+ ]
 }

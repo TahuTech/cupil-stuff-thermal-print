@@ -28,7 +28,20 @@ select,input:not([type=checkbox]):not([type=file]),textarea{min-height:46px;widt
 option{background:var(--bg)}
 #msg{font-weight:600;color:var(--ink)}#msg:empty{display:none}#msg.bad,.isi .bad{color:var(--hot)}
 </style>
-<section class="kaca atas">
+<style>
+.tab{display:flex;gap:6px;padding:6px;grid-column:1/-1}.tab a{flex:1;min-height:44px;display:grid;place-content:center;border-radius:16px;color:inherit;text-decoration:none;font-weight:600}.tab a[aria-current]{background:var(--ink);color:var(--bg)}
+@media(min-width:820px){.tab{width:350px}}
+body.kotak .r,body:not(.kotak) .k{display:none!important}
+#k-msg:empty,#k-info:empty{display:none}#k-msg{font-weight:600;color:var(--ink)}#k-msg.bad{color:var(--hot)}#k-out{display:grid;gap:16px}#k-out figure{margin:0;padding:12px}#k-out canvas{display:block;width:100%;max-width:384px;margin:auto;border-radius:8px}
+.atas .cek,.brs .cek{display:flex!important;align-items:center;gap:12px;min-height:44px;font-size:16px!important;color:var(--ink)!important}
+.atas [hidden]{display:none!important}
+.dua{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dua button,.brs button{min-height:44px;border:1px solid var(--rim);border-radius:12px;background:var(--field);font-weight:600;cursor:pointer;padding:0 12px}
+.cek input{flex:none}.brs .cek{font-size:15px!important;gap:10px}.brs button{padding:0 9px;font-size:14px}.brs{display:flex;gap:6px;align-items:center}.brs label{flex:1;overflow-wrap:anywhere}
+.atas details>div{display:grid;gap:12px}
+body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-pdf{flex:2;background:var(--ink);color:var(--bg)}
+</style>
+<nav class="kaca tab" aria-label="Jenis label"><a href="#resi">Resi</a><a href="#kotak">Label Kotak</a></nav>
+<section class="kaca atas r">
 <div><h1>Resi Pas Label</h1><p>Resi Shopee dan J&amp;T, pas di kertas thermal.</p></div>
 <label class="pick">Pilih PDF atau screenshot<input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple></label>
 <p id="msg" role="status"></p>
@@ -47,9 +60,34 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 .dock button{flex:1;min-height:48px;border:0;border-radius:15px;background:transparent;font-weight:600;cursor:pointer}.dock button:active{background:var(--field)}.dock button:disabled{opacity:.45}.dock [hidden]{display:none}
 #bagi,#bagi[hidden]+#pdf{flex:2;background:var(--ink);color:var(--bg)}
 </style>
-<section id="out"></section>
+<section id="out" class="r"></section>
+<section class="kaca atas k">
+<div><h1>Label Kotak</h1><p>Untuk printer 58 mm, kertas stiker menerus.</p></div>
+<label>Kategori<input id="k-kategori" list="k-kat" maxlength="40" autocomplete="off"><datalist id="k-kat"></datalist></label>
+<label>Nama kotak<input id="k-judul" maxlength="80" autocomplete="off"></label>
+<label>Jumlah cetak<input id="k-salin" type="number" min="1" max="50"></label>
+<div class="dua"><button type="button" id="k-simpan">Simpan label</button><button type="button" id="k-baru">Label baru</button></div>
+<p id="k-msg" role="status"></p><p id="k-info"></p>
+<details id="k-lipat" open><summary>Label tersimpan</summary><div id="k-daftar"></div></details>
+<details><summary>Tambah detail</summary><div>
+<label>Isi kotak, satu barang per baris<textarea id="k-isi" rows="4"></textarea></label>
+<label>Lokasi<input id="k-lokasi" maxlength="40" autocomplete="off"></label>
+<label>Isi QR<input id="k-qr" maxlength="300" autocomplete="off"></label>
+<label class="cek"><input id="k-tgl" type="checkbox">Cantumkan tanggal hari ini</label>
+</div></details>
+<details><summary>Ukuran dan printer</summary><div>
+<label>Arah<select id="k-arah"><option value="lebar">Melintang, panjang otomatis</option><option value="panjang">Memanjang, huruf lebih besar</option></select></label>
+<label id="k-mm">Panjang label (mm)<input id="k-panjang" type="number" min="30" max="200"></label>
+<label>Geser cetakan (mm), minus ke kiri<input id="k-geser" type="number" min="-8" max="8" step="0.5"></label>
+<label id="k-lcara">Cara cetak<select id="k-cara"></select></label>
+<p id="k-bantu"></p>
+</div></details>
+</section>
+<section id="k-out" class="k"></section>
+<footer class="kaca" style="grid-column:1/-1;justify-self:center;padding:8px 18px;border-radius:999px;font-size:14px">Build by <a href="https://github.com/TahuTech" target="_blank" rel="noopener" style="color:inherit;font-weight:600">TahuTech</a></footer>
 </main>
-<div class="kaca dock"><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button><button id="prn" disabled>TSPL</button></div>
+<div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button></div>
+<div class="kaca dock r"><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button><button id="prn" disabled>TSPL</button></div>
 <script src="lib/pdf.min.js"></script>
 <!-- worker dimuat sebagai skrip biasa: pdf.js memakainya langsung tanpa Web Worker lintas-origin -->
 <script src="lib/pdf.worker.min.js"></script>
@@ -276,7 +314,7 @@ const berkas=()=>new File([toPdf(labels)],'resi-label.pdf',{type:'application/pd
 try{$('bagi').hidden=!navigator.canShare?.({files:[new File(['x'],'a.pdf',{type:'application/pdf'})]})}catch{}
 $('bagi').onclick=()=>navigator.share({files:[berkas()]}).catch(e=>{if(e.name!='AbortError')say('Tidak bisa dikirim. Pakai Unduh PDF.',1)});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-if(new URLSearchParams(location.search).has('dibagikan'))(async()=>{   // file dari menu Bagikan Android
+if(new URLSearchParams(location.search).has('dibagikan'))(async()=>{location.hash='resi';   // file dari menu Bagikan Android
   history.replaceState(null,'','./');const c=await caches.open('dibagikan'),k=await c.keys();
   files=await Promise.all(k.map(async r=>{const x=await c.match(r);return new File([await x.blob()],'bagikan',{type:x.headers.get('content-type')})}));
   await caches.delete('dibagikan');run();
@@ -287,5 +325,8 @@ if(new URLSearchParams(location.search).has('dibagikan'))(async()=>{   // file d
 }
 if(!window.pdfjsLib)say('Pembaca PDF gagal dimuat. Muat ulang halaman.',1);
 self.resiTest={toPdf,toPrn,get labels(){return labels}};
+self.resiAlat={toPdf,canvas,simpan:async(n,d,kata)=>{try{await dls.save({filename:n,data:d});kata('File disimpan.')}catch{kata('File belum disimpan. Coba lagi.',1)}}};
 }
-</script></body></html>
+</script>
+<script src="lib/qrcode.js"></script>
+<script src="kotak.js"></script></body></html>

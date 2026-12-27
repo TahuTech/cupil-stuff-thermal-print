@@ -4,7 +4,7 @@ Aplikasi web (PWA) untuk mengubah resi menjadi label thermal 203 DPI. Dibuat unt
 
 - **Resi Shopee (PDF):** memotong area resi dari halaman A4, menyesuaikannya ke ukuran label, dan menggambar ulang barcode supaya tajam.
 - **J&T (screenshot Order Detail):** membaca teks di perangkat, lalu mengisi template label Cupil Stuff.
-- **Label Kotak:** label isi kotak untuk printer ESC/POS 58 mm dengan kertas menerus. Cetak lewat RawBT, Bluetooth LE, atau port serial.
+- **Label Kotak:** label isi kotak untuk printer ESC/POS 58 mm dengan kertas menerus. Cetak langsung lewat Bluetooth klasik (Chrome Android 138+ atau Chrome desktop 117+), Bluetooth LE, atau aplikasi RawBT.
 - **Keluaran:** PDF, PNG, atau TSPL (`.prn`, khusus resi).
 
 Semua file diproses di perangkat dan tidak diunggah. Setelah dibuka sekali, aplikasi bisa dipakai offline.

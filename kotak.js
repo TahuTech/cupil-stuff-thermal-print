@@ -96,11 +96,19 @@ async function lewatBle(data) {
     if (i % 2000 == 0) kata(`Mengirim ${Math.round(i / data.length * 100)}%…`);
   }
 }
-async function lewatSerial(data) {
-  port ??= await navigator.serial.requestPort();
-  try { await port.open({ baudRate: 9600 }) } catch (e) { if (e.name != 'InvalidStateError') { port = null; throw e } }
-  const w = port.writable.getWriter(); try { await w.write(data) } finally { w.releaseLock() }
-  await port.close();
+async function lewatSerial(data) {             // Bluetooth klasik (SPP) atau port serial; koneksi dibiarkan terbuka supaya data tidak terpotong
+  for (let coba = 0; ; coba++) {
+    port ??= (await navigator.serial.getPorts())[0] || await navigator.serial.requestPort();
+    try {
+      if (!port.writable) { kata('Menghubungkan ke printer…'); await port.open({ baudRate: 9600 }) }
+      const w = port.writable.getWriter();
+      try { for (let i = 0; i < data.length; i += 512) await w.write(data.slice(i, i + 512)) } finally { w.releaseLock() }
+      return;
+    } catch (e) { const lama = port; port = null; try { await lama.close() } catch {} if (coba) throw e }
+  }
+}
+async function gantiPrinter() {
+  try { const baru = await navigator.serial.requestPort(); for (const x of await navigator.serial.getPorts()) if (x != baru) { try { await x.close() } catch {} await x.forget?.() } port = baru; kata('Printer dipilih.') } catch { kata('Printer belum dipilih.', 1) }
 }
 function lewatRawbt(data) {
   let t = ''; for (let i = 0; i < data.length; i += 8192) t += String.fromCharCode(...data.subarray(i, i + 8192));
@@ -108,9 +116,9 @@ function lewatRawbt(data) {
 }
 const android = /Android/.test(navigator.userAgent), CARA = [];
 {
-  if (android) CARA.push(['rawbt', 'Aplikasi RawBT']);
-  if (navigator.bluetooth) CARA.push(['ble', 'Bluetooth langsung (BLE)']);
-  if (navigator.serial) CARA.push(['serial', 'Port serial atau USB']);
+  if (navigator.serial) CARA.push(['serial', android ? 'Bluetooth langsung' : 'Bluetooth atau port serial']);
+  if (android) CARA.push(['rawbt', 'Lewat aplikasi RawBT']);
+  if (navigator.bluetooth) CARA.push(['ble', 'Bluetooth LE']);
 }
 async function cetak() {
   const data = escpos(Array(Math.min(50, Math.max(1, +s.salin || 1))).fill(hasil).flat());
@@ -120,7 +128,7 @@ async function cetak() {
     else { await (s.cara == 'ble' ? lewatBle : lewatSerial)(data); kata('Terkirim ke printer.') }
   } catch (e) {
     console.error(e);
-    kata(e.name == 'NotFoundError' ? 'Printer belum dipilih.' : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth langsung. Coba cara RawBT.' : 'Gagal mengirim ke printer. Pastikan printer menyala, lalu coba lagi.', 1);
+    kata(e.name == 'NotFoundError' ? 'Printer belum dipilih.' : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth LE. Pilih cara cetak lain.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
   }
   $('k-cetak').disabled = false;
 }
@@ -164,12 +172,14 @@ $('k-simpan').onclick = () => {
 };
 $('k-baru').onclick = () => { s.kini = { kategori: s.kini.kategori, judul: '', isi: '', lokasi: s.kini.lokasi, tgl: s.kini.tgl, qr: '' }; tulis(); isiForm(); tampil(); $('k-judul').focus() };
 function petunjuk() {
-  $('k-bantu').textContent = s.cara == 'rawbt' ? 'Pasang RawBT dari Play Store, lalu pilih printer di sana satu kali.' : s.cara == 'ble' ? 'Pilih printer saat diminta. Hanya jalan kalau printer mendukung BLE.' : s.cara == 'serial' ? 'Pasangkan printer dengan laptop dulu, lalu pilih port-nya.' : 'Browser ini tidak bisa mencetak langsung. Pakai PDF atau PNG.';
+  $('k-ganti').hidden = s.cara != 'serial';
+  $('k-bantu').textContent = s.cara == 'rawbt' ? 'Pasang RawBT dari Play Store, lalu pilih printer di sana satu kali.' : s.cara == 'ble' ? 'Pilih printer saat diminta. Hanya jalan kalau printer mendukung BLE.' : s.cara == 'serial' ? 'Pasangkan printer di pengaturan Bluetooth dulu. Pilih printernya sekali saat cetak pertama.' : 'Browser ini tidak bisa mencetak langsung. Pakai PDF atau PNG.';
 }
 $('k-cara').replaceChildren(...CARA.map(([v, t]) => new Option(t, v)));
-if (!CARA.some(c => c[0] == s.cara)) s.cara = CARA[0]?.[0] || '';
+if (s.v != 2 || !CARA.some(c => c[0] == s.cara)) s.v = 2, s.cara = CARA[0]?.[0] || '';
 $('k-lcara').hidden = $('k-cetak').hidden = !CARA.length;
 $('k-cetak').onclick = cetak;
+$('k-ganti').onclick = gantiPrinter;
 const nama = () => 'label-' + ((hasil.length > 1 ? 'kotak' : s.kini.judul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kotak');
 $('k-pdf').onclick = () => resiAlat.simpan(nama() + '.pdf', resiAlat.toPdf(hasil), kata);
 $('k-png').onclick = () => { const l = hasil[0], c = resiAlat.canvas(l); c.toBlob(b => resiAlat.simpan(nama() + '.png', b, kata)) };

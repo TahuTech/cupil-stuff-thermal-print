@@ -53,7 +53,8 @@ function gambar(d) {
     if (adaKaki) barisKaki(W - TEPI - 42, w);
   } else {
     const w = W - 2 * TEPI, nama = d.judul.trim(), tengah = isi ? 0 : w;
-    const satu = pas(nama, w, 400, 72, 34, 1, 1), j = satu.l.length == 1 ? satu : pas(nama, w, 400, 60, 18, 1, 2), t = kat ? pas(kat, w, 40, 28, 16, 0, 1) : null;
+    // muat satu baris: pakai; kalau tidak, turun per kata (garis bawah dianggap spasi) dan huruf tetap besar
+    const satu = pas(nama, w, 400, 72, 48, 1, 1), j = satu.l.length == 1 && muat(nama, satu.z, w, 1) ? satu : pas(nama.replace(/_+/g, ' ').trim(), w, 1200, 60, 18, 1), t = kat ? pas(kat, w, 40, 28, 16, 0, 1) : null;
     let y = 6;
     if (!isi && !kode && !adaKaki) y = Math.max(10, (144 - (t ? t.h : 0) - (nama ? j.h : 0)) / 2);     // label ringkas: isi di tengah, tinggi 18 mm
     if (t) { tulisi(t, TEPI, y, tengah); y += t.h }

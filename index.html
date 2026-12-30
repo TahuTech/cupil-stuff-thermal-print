@@ -59,6 +59,13 @@ body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-bagi,#k-cetak[hidde
 <label>Rincian teknis<pre id="r-log" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--ink)"></pre></label></div>
 <div class="dua" style="grid-template-columns:1fr"><button type="button" id="prn" disabled>Unduh file TSPL</button></div>
 </div></details>
+<details id="pindah"><summary>Pindahkan data</summary><div>
+<p style="font-size:14px">Untuk pengirim, catatan, pilihan label, dan label kotak yang tersimpan. Salin di browser lama, lalu tempel di browser baru.</p>
+<div class="dua" style="grid-template-columns:1fr"><button type="button" id="d-salin">Salin data dari sini</button></div>
+<label>Tempel data di sini<textarea id="d-isi" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+<div class="dua" style="grid-template-columns:1fr"><button type="button" id="d-masuk">Masukkan data</button></div>
+<p id="d-msg" role="status" style="font-weight:600;color:var(--ink)"></p>
+</div></details>
 </section>
 <style>
 #out{display:grid;gap:16px}#out figure{margin:0;padding:12px}#out figure>canvas{display:block;width:100%;background:#fff;border-radius:12px}
@@ -419,6 +426,28 @@ $('tempel').onclick=async()=>{
   if(!ada){$('kotak-tempel').hidden=false;$('t-isi').textContent='';$('t-isi').focus();say('')}
 };
 $('t-isi').oninput=()=>{$('t-isi').textContent=''};
+// pindah data antar browser lewat teks; pengaturan printer tidak ikut karena beda tiap perangkat
+const DATA=['pengirim','catatan','rapuh','layanan','resi'];
+const kataD=(t,b)=>{$('d-msg').textContent=t;$('d-msg').style.color=b?'var(--hot)':'var(--ink)'};
+$('d-salin').onclick=async()=>{
+  const o={resiPasLabel:1};let kotak=[];
+  try{for(const k of DATA)if(localStorage[k])o[k]=localStorage[k];kotak=JSON.parse(localStorage.kotak||'{}').simpan||[]}catch{}
+  o.kotak=kotak.map(({pilih,...x})=>x);const t=JSON.stringify(o);
+  try{await navigator.clipboard.writeText(t);kataD(`Data disalin, termasuk ${kotak.length} label kotak. Buka browser baru, lalu tempel di sana.`)}
+  catch{$('d-isi').value=t;$('d-isi').select();kataD('Salin teks di kotak ini, lalu tempel di browser baru.',1)}
+};
+$('d-masuk').onclick=()=>{
+  let o;try{o=JSON.parse($('d-isi').value.trim())}catch{}
+  if(o?.resiPasLabel!==1)return kataD('Ini bukan data dari aplikasi ini. Salin ulang dari browser lama.',1);
+  try{
+    for(const k of DATA)if(typeof o[k]=='string'&&o[k].length<5000)localStorage[k]=o[k];
+    const s=JSON.parse(localStorage.kotak||'{}'),kunci=x=>((x.kategori||'')+'|'+x.judul).trim().toLowerCase(),m=new Map((s.simpan||[]).map(x=>[kunci(x),x]));
+    for(const x of Array.isArray(o.kotak)?o.kotak.slice(0,1000):[])if(typeof x?.judul=='string'){const y={tgl:!!x.tgl};for(const k of['kategori','judul','isi','lokasi','qr'])y[k]=typeof x[k]=='string'?x[k].slice(0,2000):'';m.set(kunci(y),y)}
+    s.simpan=[...m.values()];localStorage.kotak=JSON.stringify(s);sessionStorage.pindah=s.simpan.length;
+  }catch{return kataD('Data tidak bisa disimpan di browser ini.',1)}
+  location.reload();
+};
+try{if(sessionStorage.pindah!==undefined){$('pindah').open=true;kataD(`Data masuk. Sekarang ada ${sessionStorage.pindah} label kotak tersimpan.`);delete sessionStorage.pindah}}catch{}
 $('file').onchange=e=>{terima(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('seret')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('seret')});

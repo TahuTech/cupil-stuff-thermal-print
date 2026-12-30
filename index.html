@@ -44,6 +44,8 @@ body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-bagi,#k-cetak[hidde
 <section class="kaca atas r">
 <div><h1>Resi Pas Label</h1><p>Shopee, Tokopedia, dan J&amp;T, pas di kertas thermal.</p></div>
 <label class="pick">Pilih PDF atau screenshot<input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple></label>
+<div class="dua" style="grid-template-columns:1fr"><button type="button" id="tempel">Tempel resi yang disalin</button></div>
+<div id="kotak-tempel" hidden><p id="t-bantu" style="font-size:14px;margin-bottom:8px">Tekan lama di kotak ini, lalu pilih Tempel.</p><div id="t-isi" contenteditable="true" role="textbox" aria-label="Kotak untuk menempel resi" style="min-height:76px;border:2px dashed var(--rim);border-radius:12px;background:var(--field);padding:12px;font-size:16px;color:var(--ink);overflow:hidden"></div></div>
 <p id="msg" role="status"></p>
 <div class="two"><label>Ukuran label<select id="size"><option value="100x150">100 × 150 mm</option><option value="100x100">100 × 100 mm</option><option value="80x100">80 × 100 mm</option><option value="custom">Ukuran lain</option></select></label>
 <label>Arah resi PDF<select id="dir"><option value="auto">Otomatis</option><option value="0">Tegak</option><option value="90">Putar 90°</option></select></label></div>
@@ -126,8 +128,8 @@ figcaption{font-size:15px}
 <label class="kaca kosong r" for="file"><svg viewBox="0 0 100 150" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="2" y="2" width="96" height="146" rx="7"/><path d="M12 62h76M12 112h76" stroke-width="2"/><path d="M16 22v28M22 22v28M31 22v28M36 22v28M46 22v28M55 22v28M60 22v28M69 22v28M77 22v28M84 22v28" stroke-width="3.4"/><path d="M12 75h48M12 86h70M12 97h58M12 125h32" stroke-width="4"/></svg><b>Taruh resi di sini</b><span>Seret PDF atau screenshot, atau ketuk untuk memilih.</span></label>
 <footer class="kaca" style="grid-column:1/-1;justify-self:center;padding:8px 18px;border-radius:999px;font-size:14px">Build by <a href="https://github.com/TahuTech" target="_blank" rel="noopener" style="color:inherit;font-weight:600">TahuTech</a></footer>
 </main>
-<div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-bagi" hidden>Kirim</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button></div>
-<div class="kaca dock r"><button id="cetak" hidden disabled>Cetak</button><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button></div>
+<div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-bagi" hidden>Kirim</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button><button id="k-copy" hidden>Salin</button></div>
+<div class="kaca dock r"><button id="cetak" hidden disabled>Cetak</button><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button><button id="salin" hidden disabled>Salin</button></div>
 <script src="bt.js"></script>
 <script src="lib/pdf.min.js"></script>
 <!-- worker dimuat sebagai skrip biasa: pdf.js memakainya langsung tanpa Web Worker lintas-origin -->
@@ -299,7 +301,7 @@ function isian(f,redraw){                         // formulir koreksi di bawah l
 
 async function run(){
   if(!files.length)return;const me=++job,[W,H]=dim(),got=[];let gagal=0;
-  for(const b of['cetak','bagi','pdf','png','prn'])$(b).disabled=true;
+  for(const b of['cetak','bagi','pdf','png','salin','prn'])$(b).disabled=true;
   say('Membuka PDF…');
   try{
     for(const f of files){
@@ -325,7 +327,7 @@ const pesan=l=>!l.jnt||!l.kecil?'':l.za?' Alamat sangat panjang sehingga hurufny
 function show(){
   $('out').replaceChildren(...labels.map((l,i)=>{const f=document.createElement('figure'),_=f.className='kaca',c=document.createElement('figcaption');c.textContent=l.jnt?`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`:`Label ${i+1}: ${l.mmW} × ${l.mmH} mm, ${l.rot?'diputar 90°':'tegak'}, skala ${l.pct}% dari PDF. ${l.bars} barcode dipertajam.${l.weak?' Ada barcode yang terlalu kecil untuk ukuran ini, coba label lebih besar.':''}`;f.append(canvas(l),c);if(l.form)f.append(isian(l.form,async()=>{const n=await drawJnt(l.form,l.mmW,l.mmH);if(labels[i]!=l)return;n.form=l.form;Object.assign(l,n);f.querySelector('canvas').replaceWith(canvas(l));c.textContent=`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`}));return f}));
   if(!labels.length)return say('Tidak ada resi di PDF ini.',1);
-  say(`${labels.length} label siap.`);if(dls)for(const b of['cetak','bagi','pdf','png','prn'])$(b).disabled=false;
+  say(`${labels.length} label siap.`);if(dls)for(const b of['cetak','bagi','pdf','png','salin','prn'])$(b).disabled=false;
 }
 
 const enc=s=>new TextEncoder().encode(s);
@@ -357,15 +359,27 @@ async function cetakResi(data,nama){
 $('cetak').onclick=async()=>cetakResi(new Uint8Array(await toPrn(labels).arrayBuffer()),labels.length+' label');
 $('r-tes').onclick=()=>{const[W,H]=dim();cetakResi(enc(`SIZE ${W} mm,${H} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBOX 16,16,${W*8-16},${H*8-16},4\r\nTEXT 48,48,"3",0,1,1,"TES CETAK"\r\nTEXT 48,88,"3",0,1,1,"Label ${W} x ${H} mm"\r\nPRINT 1\r\n`),'tes cetak')};
 $('r-ganti').onclick=()=>printerBt.ganti('resi').then(()=>say('Printer dipilih.'),gagalR);
-const terima=f=>{f=[...f].filter(x=>x.type=='application/pdf'||x.type.startsWith('image/'));if(!f.length)return;files=f;location.hash='resi';run()};
+// jenis file kadang kosong saat ditempel dari iPad, jadi isi awalnya ikut diperiksa
+const kenali=async x=>{if(x.type=='application/pdf'||x.type.startsWith('image/'))return x;const b=await x.slice(0,5).text().catch(()=>'');return b=='%PDF-'?new File([x],x.name||'resi.pdf',{type:'application/pdf'}):null};
+const terima=async f=>{f=(await Promise.all([...f].map(kenali))).filter(Boolean);if(!f.length){say('Yang ditempel bukan PDF atau gambar.',1);return false}$('kotak-tempel').hidden=true;files=f;location.hash='resi';run();return true};
+$('tempel').onclick=async()=>{
+  let ada=0;
+  try{
+    const f=[];for(const it of await navigator.clipboard.read())for(const t of['application/pdf','image/png','image/jpeg'])if(it.types.includes(t)){f.push(new File([await it.getType(t)],'tempelan',{type:t}));break}
+    if(ada=f.length)await terima(f);
+  }catch(e){}
+  if(!ada){$('kotak-tempel').hidden=false;$('t-isi').textContent='';$('t-isi').focus();say('')}
+};
+$('t-isi').oninput=()=>{$('t-isi').textContent=''};
 $('file').onchange=e=>{terima(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('seret')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('seret')});
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('seret');terima(e.dataTransfer.files)});
-addEventListener('paste',e=>{if(e.clipboardData?.files.length){e.preventDefault();terima(e.clipboardData.files)}});
+addEventListener('paste',e=>{const f=e.clipboardData?.files;if(f?.length){e.preventDefault();terima([...f])}else if(e.target.closest?.('#t-isi')){e.preventDefault();say('Tidak ada PDF atau gambar di salinan ini. Salin filenya, bukan teksnya.',1)}});
 const keys=['size','cw','ch','dir'],BT=self.printerBt;
 try{const o=JSON.parse(localStorage.resi||'{}');keys.forEach(k=>o[k]&&($(k).value=o[k]))}catch{}
-$('cetak').hidden=$('r-alat').hidden=!BT.ada;
+$('cetak').hidden=$('r-alat').hidden=!BT.ada;$('salin').hidden=BT.ada||!self.ClipboardItem;
+$('salin').onclick=()=>salinGambar(labels[0],labels.length,say);
 $('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim, lalu pilih aplikasi printernya.';
 try{$('pekat').value=localStorage.pekat||''}catch{}
 $('pekat').onchange=()=>{try{localStorage.pekat=$('pekat').value}catch{}};
@@ -387,7 +401,9 @@ if(new URLSearchParams(location.search).has('dibagikan'))(async()=>{location.has
 }
 if(!window.pdfjsLib)say('Pembaca PDF gagal dimuat. Muat ulang halaman.',1);
 self.resiTest={toPdf,toPrn,get labels(){return labels}};
-self.resiAlat={toPdf,canvas,bisaBagi:()=>!$('bagi').hidden,simpan:async(n,d,kata)=>{try{await dls.save({filename:n,data:d});kata('File disimpan.')}catch{kata('File belum disimpan. Coba lagi.',1)}}};
+// ClipboardItem menerima Promise supaya Safari tetap menganggapnya hasil ketukan
+const salinGambar=(l,n,kata)=>navigator.clipboard.write([new ClipboardItem({'image/png':new Promise(r=>canvas(l).toBlob(r,'image/png'))})]).then(()=>kata(n>1?'Label pertama disalin. Clipboard hanya muat satu gambar.':'Gambar label disalin.'),()=>kata('Tidak bisa disalin. Pakai Kirim atau PNG.',1));
+self.resiAlat={toPdf,canvas,salinGambar,bisaBagi:()=>!$('bagi').hidden,simpan:async(n,d,kata)=>{try{await dls.save({filename:n,data:d});kata('File disimpan.')}catch{kata('File belum disimpan. Coba lagi.',1)}}};
 }
 </script>
 <script src="lib/qrcode.js"></script>

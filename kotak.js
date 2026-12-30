@@ -183,6 +183,8 @@ $('k-ganti').onclick = gantiPrinter;
 const nama = () => 'label-' + ((hasil.length > 1 ? 'kotak' : s.kini.judul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kotak');
 $('k-bagi').hidden = CARA.length > 0 || !resiAlat.bisaBagi();
 $('k-bagi').onclick = () => navigator.share({ files: [new File([resiAlat.toPdf(hasil)], nama() + '.pdf', { type: 'application/pdf' })] }).catch(e => { if (e.name != 'AbortError') kata('Tidak bisa dikirim. Pakai PDF atau PNG.', 1) });
+$('k-copy').hidden = CARA.length > 0 || !self.ClipboardItem;
+$('k-copy').onclick = () => resiAlat.salinGambar(hasil[0], hasil.length, kata);
 $('k-pdf').onclick = () => resiAlat.simpan(nama() + '.pdf', resiAlat.toPdf(hasil), kata);
 $('k-png').onclick = () => { const l = hasil[0], c = resiAlat.canvas(l); c.toBlob(b => resiAlat.simpan(nama() + '.png', b, kata)) };
 const mode = () => { document.body.classList.toggle('kotak', location.hash == '#kotak'); document.querySelectorAll('.tab a').forEach(a => a.toggleAttribute('aria-current', (a.hash == '#kotak') == (location.hash == '#kotak'))) };

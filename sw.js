@@ -1,5 +1,5 @@
 // Naikkan VERSI setiap kali kotak.js, bt.js, atau isi folder lib/ berubah
-const VERSI = 'resi-v11';
+const VERSI = 'resi-v12';
 const ISI = [
  "./",
  "manifest.webmanifest",

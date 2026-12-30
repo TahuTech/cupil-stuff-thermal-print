@@ -377,9 +377,21 @@ function toPdf(ls){
   return new Blob(parts,{type:'application/pdf'});
 }
 const pekat=()=>$('pekat').value?`DENSITY ${$('pekat').value}\r\n`:'';
-// hemat: hanya kirim area yang ada isinya, untuk jalur BLE yang lambat
-const potongKosong=l=>{const[x0,y0,x1,y1]=bbox({b:l.bits,w:l.w,h:l.h})||[0,0,8,1],a=x0>>3,n=Math.ceil(x1/8)-a,w=n*8,h=y1-y0,bits=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w&&a*8+x<l.w;x++)bits[y*w+x]=l.bits[(y+y0)*l.w+a*8+x];return{x:a*8,y:y0,w,h,bits}};
-const toPrn=(ls,hemat)=>new Blob(ls.flatMap(l=>{const g=hemat?potongKosong(l):{...l,x:0,y:0};return[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBITMAP ${g.x},${g.y},${Math.ceil(g.w/8)},${g.h},0,`,pack(g),'\r\nPRINT 1\r\n']}),{type:'application/octet-stream'});
+// hemat: label dipecah jadi potongan 24 baris, dan bagian yang putih dilewati. Dipakai di jalur BLE yang lambat.
+const potongKosong=l=>{
+  const n=Math.ceil(l.w/8),d=pack(l),out=[];      // 0 = hitam, jadi 255 = byte kosong
+  for(let y=0;y<l.h;y+=24){
+    const h=Math.min(24,l.h-y),isi=k=>{for(let r=0;r<h;r++)if(d[(y+r)*n+k]!=255)return true;return false};
+    for(let k=0;k<n;k++){
+      if(!isi(k))continue;
+      let a=k,b=k+1;for(let q=k+1;q<n&&q-b<4;q++)if(isi(q))b=q+1;   // celah di bawah 4 byte lebih murah ikut dikirim
+      const p=new Uint8Array((b-a)*h);for(let r=0;r<h;r++)p.set(d.subarray((y+r)*n+a,(y+r)*n+b),r*(b-a));
+      out.push(`BITMAP ${a*8},${y},${b-a},${h},0,`,p,'\r\n');k=b;
+    }
+  }
+  return out;
+};
+const toPrn=(ls,hemat)=>new Blob(ls.flatMap(l=>[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\n`,...(hemat?potongKosong(l):[`BITMAP 0,0,${Math.ceil(l.w/8)},${l.h},0,`,pack(l),'\r\n']),'PRINT 1\r\n']),{type:'application/octet-stream'});
 const save=async(filename,data)=>{try{await dls.save({filename,data});say('File diunduh.')}catch(e){say('File belum disimpan. Coba lagi.',1)}};
 $('pdf').onclick=()=>save('resi-label.pdf',toPdf(labels));
 $('prn').onclick=()=>save('resi-label.prn',toPrn(labels));

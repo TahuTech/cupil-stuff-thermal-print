@@ -150,7 +150,8 @@ const dim=()=>{const[a,b]=$('size').value=='custom'?[+$('cw').value,+$('ch').val
 async function draw(page,scale,x,y,w,h){          // render potongan halaman (koordinat pt)
   const c=document.createElement('canvas');c.width=Math.ceil(w*scale-1e-6);c.height=Math.ceil(h*scale-1e-6);
   const W=c.width,H=c.height,g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,W,H);
-  await page.render({canvasContext:g,viewport:page.getViewport({scale,offsetX:-x*scale,offsetY:-y*scale})}).promise;
+  if(page.gambar){g.imageSmoothingQuality='high';g.drawImage(page.gambar,x*SCAN,y*SCAN,w*SCAN,h*SCAN,0,0,W,H)}   // gambar: 1 pt = SCAN piksel asli
+  else await page.render({canvasContext:g,viewport:page.getViewport({scale,offsetX:-x*scale,offsetY:-y*scale})}).promise;
   const d=g.getImageData(0,0,W,H).data,b=new Uint8Array(W*H);
   for(let i=0;i<b.length;i++)b[i]=d[4*i]*.299+d[4*i+1]*.587+d[4*i+2]*.114<160?1:0;
   c.width=c.height=0;return{b,w:W,h:H};
@@ -179,6 +180,36 @@ function findBars({b,w,h}){
   return[...m.values()].filter(e=>e.n>20);
 }
 
+// Gambar resi (bukan screenshot Order Detail J&T): kembalikan sumber dan area labelnya, atau null
+async function cariLabel(file){
+  const url=URL.createObjectURL(file);let im;try{im=await img(url)}finally{URL.revokeObjectURL(url)}
+  const k=Math.min(1,Math.sqrt(16e6/(im.width*im.height))),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  const cg=c.getContext('2d');cg.fillStyle='#fff';cg.fillRect(0,0,c.width,c.height);cg.imageSmoothingQuality='high';cg.drawImage(im,0,0,c.width,c.height);
+  const src={gambar:c},w=c.width,h=c.height,hi=await draw(src,SCAN,0,0,w/SCAN,h/SCAN),b=hi.b,bars=findBars(hi).filter(e=>e.x1-e.x0>w*.12);
+  if(!bars.length)return null;
+  const slot=(x0,y0,x1,y1)=>[x0/SCAN,y0/SCAN,(x1-x0)/SCAN,(y1-y0)/SCAN];
+  let tepi=0;for(let x=0;x<w;x++)tepi+=b[x]+b[(h-1)*w+x];for(let y=0;y<h;y++)tepi+=b[y*w]+b[y*w+w-1];
+  if(!tepi&&Math.min(Math.abs(w/h-Math.SQRT2),Math.abs(w/h-Math.SQRT1_2),Math.abs(w/h-2/3))<.02){   // halaman utuh, misalnya PDF yang dijadikan gambar
+    const t=w/2,d=2.7/842*w;return{src,slots:w>h?[slot(0,0,t-d,h),slot(t+d/2,0,w,h)]:[slot(0,0,w,h)]};
+  }
+  const slots=[];                                 // tangkapan layar: cari bingkai resi yang mengelilingi barcode
+  for(const e of bars.sort((p,q)=>(q.x1-q.x0)-(p.x1-p.x0))){
+    if(slots.some(([x,y,p,q])=>e.x0>=x*SCAN&&e.x1<=(x+p)*SCAN&&e.y0>=y*SCAN&&e.y1<=(y+q)*SCAN))continue;
+    const m=(e.x0+e.x1)>>1,garis=[];
+    for(let y=0;y<h;y++){                         // garis mendatar yang melewati tengah barcode dan tidak menyentuh tepi gambar
+      if(!b[y*w+m])continue;let l=m,r=m;while(l>0&&b[y*w+l-1])l--;while(r<w-1&&b[y*w+r+1])r++;
+      if(l>0&&r<w-1&&l<=e.x0&&r>=e.x1)garis.push([l,r+1,y]);
+    }
+    if(garis.length<2)continue;
+    const L=Math.max(...garis.map(g=>g[1]-g[0])),g=garis.filter(g=>g[1]-g[0]>L*.97),[x0,x1,y0]=g[0];let y1=g.at(-1)[2]+1;
+    if(y0>=e.y0||y1<=e.y1)continue;
+    for(let y=y1,kosong=0,batas=(y1-y0)*.035;y<h&&kosong<batas;y++){   // ikutkan daftar produk di bawah bingkai
+      let n=0;for(let x=x0;x<x1;x++)n+=b[y*w+x];if(n>(x1-x0)*.9)break;if(n){kosong=0;y1=y+1}else kosong++;
+    }
+    slots.push(slot(x0,y0,x1,y1));
+  }
+  return slots.length?{src,slots}:null;
+}
 async function convert(page,slot,W,H){
   const[sx,sy,sw]=slot,hi=await draw(page,SCAN,...slot),bb=bbox(hi);
   if(!bb||bb[2]-bb[0]<sw*SCAN*.2)return null;
@@ -189,8 +220,8 @@ async function convert(page,slot,W,H){
   let weak=0;
   for(const e of bars){                           // gambar ulang barcode dengan modul bulat
     const k=s/SCAN,x0=(e.x0-bb[0])*k,x1=(e.x1-bb[0])*k,y0=Math.round((e.y0-bb[1])*k),y1=Math.round((e.y1-bb[1])*k);
-    const pat=e.v.map(q=>C128[q]).join('')+STOP,mods=e.v.length*11+13;let m=Math.round((x1-x0)/mods);
-    if(m*mods>(x1-x0)*(m==2?1.25:1.12))m--;if(m<2){weak++;continue}
+    const pat=e.v.map(q=>C128[q]).join('')+STOP,mods=e.v.length*11+13;let m=Math.floor((x1-x0)*1.03/mods);if(m<2&&2*mods<=(x1-x0)*1.25)m=2;   // jangan melebar, supaya zona kosong di sisi barcode tetap ada
+    if(m<2){weak++;continue}
     for(let y=Math.max(0,y0-1);y<Math.min(lh,y1+1);y++)for(let x=Math.max(0,Math.floor(x0)-2);x<Math.min(lw,x1+2);x++)lo[y*lw+x]=0;
     let x=Math.round((x0+x1-m*mods)/2),on=1;
     for(const c of pat){const n=c*m;if(on)for(let y=y0;y<y1;y++)lo.fill(1,y*lw+Math.max(0,x),y*lw+Math.min(lw,x+n));x+=n;on^=1}
@@ -306,6 +337,8 @@ async function run(){
   try{
     for(const f of files){
       if(f.type.startsWith('image/')){
+        if(f.label===undefined){say('Memeriksa gambar…');await new Promise(r=>setTimeout(r));f.label=await cariLabel(f).catch(e=>{console.error(e);return null})}
+        if(f.label){for(const s of f.label.slots){const l=await convert(f.label.src,s,W,H);if(me!=job)return;if(l){l.gbr=1;got.push(l)}}continue}
         if(!f.jnt){say('Membaca screenshot… pertama kali perlu beberapa detik.');try{f.jnt=await readJnt(f)}catch(e){console.error(e);gagal=1;f.jnt=kosong()}}
         const l=await drawJnt(f.jnt,W,H);if(me!=job)return;l.form=f.jnt;got.push(l);continue;
       }
@@ -325,7 +358,7 @@ async function run(){
 function canvas(l){const c=document.createElement('canvas');c.width=l.w;c.height=l.h;const g=c.getContext('2d'),d=g.createImageData(l.w,l.h);for(let i=0;i<l.bits.length;i++){d.data.fill(l.bits[i]?0:255,4*i,4*i+3);d.data[4*i+3]=255}g.putImageData(d,0,0);return c}
 const pesan=l=>!l.jnt||!l.kecil?'':l.za?' Alamat sangat panjang sehingga hurufnya kecil. Singkat patokannya jika bisa.':' Alamat terlalu panjang dan tidak muat. Singkat dulu sebelum mencetak.';
 function show(){
-  $('out').replaceChildren(...labels.map((l,i)=>{const f=document.createElement('figure'),_=f.className='kaca',c=document.createElement('figcaption');c.textContent=l.jnt?`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`:`Label ${i+1}: ${l.mmW} × ${l.mmH} mm, ${l.rot?'diputar 90°':'tegak'}, skala ${l.pct}% dari PDF. ${l.bars} barcode dipertajam.${l.weak?' Ada barcode yang terlalu kecil untuk ukuran ini, coba label lebih besar.':''}`;f.append(canvas(l),c);if(l.form)f.append(isian(l.form,async()=>{const n=await drawJnt(l.form,l.mmW,l.mmH);if(labels[i]!=l)return;n.form=l.form;Object.assign(l,n);f.querySelector('canvas').replaceWith(canvas(l));c.textContent=`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`}));return f}));
+  $('out').replaceChildren(...labels.map((l,i)=>{const f=document.createElement('figure'),_=f.className='kaca',c=document.createElement('figcaption');c.textContent=l.jnt?`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`:`Label ${i+1}: ${l.mmW} × ${l.mmH} mm, ${l.rot?'diputar 90°':'tegak'}, ${l.gbr?'dari gambar':`skala ${l.pct}% dari PDF`}. ${l.bars} barcode dipertajam.${l.weak?' Ada barcode yang terlalu kecil untuk ukuran ini, coba label lebih besar.':''}`;f.append(canvas(l),c);if(l.form)f.append(isian(l.form,async()=>{const n=await drawJnt(l.form,l.mmW,l.mmH);if(labels[i]!=l)return;n.form=l.form;Object.assign(l,n);f.querySelector('canvas').replaceWith(canvas(l));c.textContent=`Label ${i+1}: J&T, ${l.mmW} × ${l.mmH} mm.${l.weak?' Barcode tidak bisa dibuat, periksa nomor atau pakai label lebih lebar.':''}${pesan(l)}`}));return f}));
   if(!labels.length)return say('Tidak ada resi di PDF ini.',1);
   say(`${labels.length} label siap.`);if(dls)for(const b of['cetak','bagi','pdf','png','salin','prn'])$(b).disabled=false;
 }
@@ -361,7 +394,7 @@ $('r-tes').onclick=()=>{const[W,H]=dim();cetakResi(enc(`SIZE ${W} mm,${H} mm\r\n
 $('r-ganti').onclick=()=>printerBt.ganti('resi').then(()=>say('Printer dipilih.'),gagalR);
 // jenis file kadang kosong saat ditempel dari iPad, jadi isi awalnya ikut diperiksa
 const kenali=async x=>{if(x.type=='application/pdf'||x.type.startsWith('image/'))return x;const b=await x.slice(0,5).text().catch(()=>'');return b=='%PDF-'?new File([x],x.name||'resi.pdf',{type:'application/pdf'}):null};
-const terima=async f=>{f=(await Promise.all([...f].map(kenali))).filter(Boolean);if(!f.length){say('Yang ditempel bukan PDF atau gambar.',1);return false}$('kotak-tempel').hidden=true;files=f;location.hash='resi';run();return true};
+const terima=async f=>{f=(await Promise.all([...f].map(kenali))).filter(Boolean);if(!f.length){say('File ini bukan PDF atau gambar.',1);return false}$('kotak-tempel').hidden=true;files=f;location.hash='resi';run();return true};
 $('tempel').onclick=async()=>{
   let ada=0;
   try{
@@ -375,7 +408,7 @@ $('file').onchange=e=>{terima(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('seret')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('seret')});
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('seret');terima(e.dataTransfer.files)});
-addEventListener('paste',e=>{const f=e.clipboardData?.files;if(f?.length){e.preventDefault();terima([...f])}else if(e.target.closest?.('#t-isi')){e.preventDefault();say('Tidak ada PDF atau gambar di salinan ini. Salin filenya, bukan teksnya.',1)}});
+addEventListener('paste',e=>{const f=e.clipboardData?.files;if(f?.length){e.preventDefault();terima([...f])}else if(e.target.closest?.('#t-isi')){e.preventDefault();say('iPad tidak meneruskan PDF lewat tempel. Pakai Pilih PDF, atau tempel gambar resinya.',1)}});
 const keys=['size','cw','ch','dir'],BT=self.printerBt;
 try{const o=JSON.parse(localStorage.resi||'{}');keys.forEach(k=>o[k]&&($(k).value=o[k]))}catch{}
 $('cetak').hidden=$('r-alat').hidden=!BT.ada;$('salin').hidden=BT.ada||!self.ClipboardItem;

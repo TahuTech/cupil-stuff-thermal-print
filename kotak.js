@@ -171,7 +171,7 @@ $('k-simpan').onclick = () => {
 $('k-baru').onclick = () => { s.kini = { kategori: s.kini.kategori, judul: '', isi: '', lokasi: s.kini.lokasi, tgl: s.kini.tgl, qr: '' }; tulis(); isiForm(); tampil(); $('k-judul').focus() };
 function petunjuk() {
   $('k-ganti').hidden = s.cara != 'serial';
-  $('k-bantu').textContent = s.cara == 'rawbt' ? 'Pasang RawBT dari Play Store, lalu pilih printer di sana satu kali.' : s.cara == 'ble' ? 'Pilih printer saat diminta. Hanya jalan kalau printer mendukung BLE.' : s.cara == 'serial' ? 'Pasangkan printer di pengaturan Bluetooth dulu. Pilih printernya sekali saat cetak pertama.' : 'Browser ini tidak bisa mencetak langsung. Pakai PDF atau PNG.';
+  $('k-bantu').textContent = s.cara == 'rawbt' ? 'Pasang RawBT dari Play Store, lalu pilih printer di sana satu kali.' : s.cara == 'ble' ? 'Pilih printer saat diminta. Hanya jalan kalau printer mendukung BLE.' : s.cara == 'serial' ? 'Pasangkan printer di pengaturan Bluetooth dulu. Pilih printernya sekali saat cetak pertama.' : 'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim, lalu pilih aplikasi printernya.';
 }
 $('k-cara').replaceChildren(...CARA.map(([v, t]) => new Option(t, v)));
 if (s.v != 2 || !CARA.some(c => c[0] == s.cara)) s.v = 2, s.cara = CARA[0]?.[0] || '';
@@ -181,6 +181,8 @@ $('k-tes').onclick = () => cetak(true);
 $('k-diag').hidden = !CARA.length;
 $('k-ganti').onclick = gantiPrinter;
 const nama = () => 'label-' + ((hasil.length > 1 ? 'kotak' : s.kini.judul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kotak');
+$('k-bagi').hidden = CARA.length > 0 || !resiAlat.bisaBagi();
+$('k-bagi').onclick = () => navigator.share({ files: [new File([resiAlat.toPdf(hasil)], nama() + '.pdf', { type: 'application/pdf' })] }).catch(e => { if (e.name != 'AbortError') kata('Tidak bisa dikirim. Pakai PDF atau PNG.', 1) });
 $('k-pdf').onclick = () => resiAlat.simpan(nama() + '.pdf', resiAlat.toPdf(hasil), kata);
 $('k-png').onclick = () => { const l = hasil[0], c = resiAlat.canvas(l); c.toBlob(b => resiAlat.simpan(nama() + '.png', b, kata)) };
 const mode = () => { document.body.classList.toggle('kotak', location.hash == '#kotak'); document.querySelectorAll('.tab a').forEach(a => a.toggleAttribute('aria-current', (a.hash == '#kotak') == (location.hash == '#kotak'))) };

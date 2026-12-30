@@ -38,15 +38,15 @@ body.kotak .r,body:not(.kotak) .k{display:none!important}
 .dua{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dua button,.brs button{min-height:44px;border:1px solid var(--rim);border-radius:12px;background:var(--field);font-weight:600;cursor:pointer;padding:0 12px}
 .cek input{flex:none}.brs .cek{font-size:15px!important;gap:10px}.brs button{padding:0 9px;font-size:14px}.brs{display:flex;gap:6px;align-items:center}.brs label{flex:1;overflow-wrap:anywhere}
 .atas details>div{display:grid;gap:12px}
-body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-pdf{flex:2;background:var(--ink);color:var(--bg)}
+body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-bagi,#k-cetak[hidden]+#k-bagi[hidden]+#k-pdf{flex:2;background:var(--ink);color:var(--bg)}
 </style>
 <nav class="kaca tab" aria-label="Jenis label"><a href="#resi">Resi</a><a href="#kotak">Label Kotak</a></nav>
 <section class="kaca atas r">
-<div><h1>Resi Pas Label</h1><p>Resi Shopee dan J&amp;T, pas di kertas thermal.</p></div>
+<div><h1>Resi Pas Label</h1><p>Shopee, Tokopedia, dan J&amp;T, pas di kertas thermal.</p></div>
 <label class="pick">Pilih PDF atau screenshot<input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple></label>
 <p id="msg" role="status"></p>
 <div class="two"><label>Ukuran label<select id="size"><option value="100x150">100 × 150 mm</option><option value="100x100">100 × 100 mm</option><option value="80x100">80 × 100 mm</option><option value="custom">Ukuran lain</option></select></label>
-<label>Arah resi Shopee<select id="dir"><option value="auto">Otomatis</option><option value="0">Tegak</option><option value="90">Putar 90°</option></select></label></div>
+<label>Arah resi PDF<select id="dir"><option value="auto">Otomatis</option><option value="0">Tegak</option><option value="90">Putar 90°</option></select></label></div>
 <div class="two" id="cus" hidden><label>Lebar (mm)<input id="cw" type="number" min="40" max="108" value="100"></label><label>Tinggi (mm)<input id="ch" type="number" min="30" max="300" value="150"></label></div>
 <p style="font-size:14px">File tetap di perangkat ini. Kalau mencetak dari aplikasi lain, pakai skala 100%.</p>
 <details><summary>Printer label</summary><div>
@@ -94,9 +94,39 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 </div></details>
 </section>
 <section id="k-out" class="k"></section>
+<style>
+/* Tablet (iPad dan sejenisnya): panel kendali di kiri, meja label di kanan, masing-masing bisa digulir */
+.kosong{display:none}
+@media(min-width:768px) and (min-height:600px){
+:root{--sisi:clamp(296px,31vw,360px);--bar:light-dark(#a9b1ab,#2b322e)}
+main{max-width:none;height:100dvh;padding:18px;gap:14px 18px;grid-template-columns:var(--sisi) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch}
+.tab{grid-column:1;grid-row:1;width:auto}
+.atas{grid-column:1;grid-row:2;align-content:start;overflow-y:auto;overscroll-behavior:contain;padding:22px;gap:16px}
+footer{grid-column:1!important;grid-row:3}
+#out,#k-out{grid-column:2;grid-row:1/-1;overflow-y:auto;overscroll-behavior:contain;padding:22px 22px 104px;gap:22px;align-content:start;background:var(--glass);border:1px solid var(--edge);border-radius:26px;box-shadow:inset 0 1px 0 var(--edge),0 14px 34px -14px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+#out figure,#k-out figure{padding:0;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#out figure+figure{border-top:1px solid var(--rim);border-radius:0;padding-top:22px}
+#out figure>canvas{width:auto;max-width:100%;max-height:calc(100dvh - 164px);margin-inline:auto;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.25),0 10px 26px -10px rgba(0,0,0,.4)}
+figcaption{font-size:15px}
+#k-out{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}#k-out canvas{max-width:100%;box-shadow:0 1px 2px rgba(0,0,0,.25),0 8px 20px -10px rgba(0,0,0,.4)}#k-out figure:only-child{grid-column:1/-1;align-self:center}#k-out figure:only-child canvas{max-width:480px}#k-out:has(figure:only-child){align-content:center}#k-out figure:only-child figcaption{text-align:center}
+.dock{left:calc(50% + var(--sisi)/2 + 9px);bottom:34px;width:min(440px,calc(100% - var(--sisi) - 90px))}
+#out:empty{display:none}
+.kosong{grid-column:2;grid-row:1/-1;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center;border-radius:26px;cursor:pointer;color:var(--soft)}.kosong b{font-size:24px;color:var(--ink)}
+.kosong svg{width:150px;margin-bottom:14px;color:var(--ink)}
+.siap .kosong{display:none}.seret .kosong,.seret #out{outline:3px dashed var(--ink);outline-offset:-14px}
+}
+@media(min-width:768px) and (max-width:1079px) and (min-height:600px){.atas .two{grid-template-columns:1fr}}
+/* Layar lebar: isian di samping label */
+@media(min-width:1080px) and (min-height:600px){
+#out figure{display:grid;grid-template-columns:auto minmax(250px,1fr);grid-template-rows:auto 1fr;gap:0 26px;align-items:start}
+#out figure>canvas{grid-row:1/-1;margin:0;position:sticky;top:0;max-width:min(100%,calc((100vw - var(--sisi))*.56))}
+#out figcaption{margin-top:2px}
+}
+</style>
+<label class="kaca kosong r" for="file"><svg viewBox="0 0 100 150" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="2" y="2" width="96" height="146" rx="7"/><path d="M12 62h76M12 112h76" stroke-width="2"/><path d="M16 22v28M22 22v28M31 22v28M36 22v28M46 22v28M55 22v28M60 22v28M69 22v28M77 22v28M84 22v28" stroke-width="3.4"/><path d="M12 75h48M12 86h70M12 97h58M12 125h32" stroke-width="4"/></svg><b>Taruh resi di sini</b><span>Seret PDF atau screenshot, atau ketuk untuk memilih.</span></label>
 <footer class="kaca" style="grid-column:1/-1;justify-self:center;padding:8px 18px;border-radius:999px;font-size:14px">Build by <a href="https://github.com/TahuTech" target="_blank" rel="noopener" style="color:inherit;font-weight:600">TahuTech</a></footer>
 </main>
-<div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button></div>
+<div class="kaca dock k"><button id="k-cetak" hidden>Cetak</button><button id="k-bagi" hidden>Kirim</button><button id="k-pdf">PDF</button><button id="k-png">PNG</button></div>
 <div class="kaca dock r"><button id="cetak" hidden disabled>Cetak</button><button id="bagi" hidden disabled>Kirim</button><button id="pdf" disabled>PDF</button><button id="png" disabled>PNG</button></div>
 <script src="bt.js"></script>
 <script src="lib/pdf.min.js"></script>
@@ -327,11 +357,16 @@ async function cetakResi(data,nama){
 $('cetak').onclick=async()=>cetakResi(new Uint8Array(await toPrn(labels).arrayBuffer()),labels.length+' label');
 $('r-tes').onclick=()=>{const[W,H]=dim();cetakResi(enc(`SIZE ${W} mm,${H} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBOX 16,16,${W*8-16},${H*8-16},4\r\nTEXT 48,48,"3",0,1,1,"TES CETAK"\r\nTEXT 48,88,"3",0,1,1,"Label ${W} x ${H} mm"\r\nPRINT 1\r\n`),'tes cetak')};
 $('r-ganti').onclick=()=>printerBt.ganti('resi').then(()=>say('Printer dipilih.'),gagalR);
-$('file').onchange=e=>{files=[...e.target.files];run()};
+const terima=f=>{f=[...f].filter(x=>x.type=='application/pdf'||x.type.startsWith('image/'));if(!f.length)return;files=f;location.hash='resi';run()};
+$('file').onchange=e=>{terima(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('seret')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('seret')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('seret');terima(e.dataTransfer.files)});
+addEventListener('paste',e=>{if(e.clipboardData?.files.length){e.preventDefault();terima(e.clipboardData.files)}});
 const keys=['size','cw','ch','dir'],BT=self.printerBt;
 try{const o=JSON.parse(localStorage.resi||'{}');keys.forEach(k=>o[k]&&($(k).value=o[k]))}catch{}
 $('cetak').hidden=$('r-alat').hidden=!BT.ada;
-$('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':'Browser ini tidak bisa mencetak langsung. Pakai PDF atau tombol Kirim.';
+$('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim, lalu pilih aplikasi printernya.';
 try{$('pekat').value=localStorage.pekat||''}catch{}
 $('pekat').onchange=()=>{try{localStorage.pekat=$('pekat').value}catch{}};
 $('cus').hidden=$('size').value!='custom';
@@ -352,7 +387,7 @@ if(new URLSearchParams(location.search).has('dibagikan'))(async()=>{location.has
 }
 if(!window.pdfjsLib)say('Pembaca PDF gagal dimuat. Muat ulang halaman.',1);
 self.resiTest={toPdf,toPrn,get labels(){return labels}};
-self.resiAlat={toPdf,canvas,simpan:async(n,d,kata)=>{try{await dls.save({filename:n,data:d});kata('File disimpan.')}catch{kata('File belum disimpan. Coba lagi.',1)}}};
+self.resiAlat={toPdf,canvas,bisaBagi:()=>!$('bagi').hidden,simpan:async(n,d,kata)=>{try{await dls.save({filename:n,data:d});kata('File disimpan.')}catch{kata('File belum disimpan. Coba lagi.',1)}}};
 }
 </script>
 <script src="lib/qrcode.js"></script>

@@ -89,25 +89,10 @@ const catat = t => { const e = $('k-log'); e.textContent = (e.textContent + '\n'
 const jeda = ms => new Promise(r => setTimeout(r, ms));
 
 // --- cara kirim ke printer ---
-const LAYANAN = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
-let jalur = null;
-async function lewatBle(data) {
-  if (!jalur?.service.device.gatt.connected) {
-    const alat = jalur?.service.device || await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: LAYANAN });
-    kata('Menghubungkan ke ' + (alat.name || 'printer') + '…');
-    const gatt = await alat.gatt.connect(); jalur = null;
-    for (const l of await gatt.getPrimaryServices()) for (const c of await l.getCharacteristics()) if (!jalur && (c.properties.write || c.properties.writeWithoutResponse)) jalur = c;
-    if (!jalur) { gatt.disconnect(); throw Error('tanpa jalur') }
-  }
-  for (let i = 0; i < data.length; i += 100) {
-    const p = data.slice(i, i + 100);
-    if (jalur.properties.write) await jalur.writeValueWithResponse(p); else { await jalur.writeValueWithoutResponse(p); await new Promise(r => setTimeout(r, 20)) }
-    if (i % 2000 == 0) kata(`Mengirim ${Math.round(i / data.length * 100)}%…`);
-  }
-}
+const lewatBle = data => printerBt.kirimBle('kotak', data, kata, catat, 'aman');
 const lewatSerial = data => printerBt.kirim('kotak', data, kata, catat);
 const pesanPilih = e => e.name == 'PrinterSama' ? 'Printer itu sudah dipakai untuk tab lain. Pilih printer yang benar.' : 'Printer belum dipilih.';
-async function gantiPrinter() { try { await printerBt.ganti('kotak'); kata('Printer dipilih.') } catch (e) { kata(pesanPilih(e), 1) } }
+async function gantiPrinter() { try { await (s.cara == 'ble' ? printerBt.pilihBle('kotak') : printerBt.ganti('kotak')); kata('Printer dipilih.') } catch (e) { kata(pesanPilih(e), 1) } }
 function lewatRawbt(data) {
   let t = ''; for (let i = 0; i < data.length; i += 8192) t += String.fromCharCode(...data.subarray(i, i + 8192));
   location.href = 'intent:base64,' + btoa(t) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
@@ -126,7 +111,7 @@ async function cetak(tes) {
     else { await (s.cara == 'ble' ? lewatBle : lewatSerial)(data); kata('Terkirim ke printer.') }
   } catch (e) {
     console.error(e); if (s.cara != 'serial') catat('gagal: ' + e.name + ' ' + e.message);
-    kata(e.name == 'NotFoundError' || e.name == 'PrinterSama' ? pesanPilih(e) : s.cara == 'ble' ? 'Printer ini tidak bisa lewat Bluetooth LE. Pilih cara cetak lain.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
+    kata(e.name == 'NotFoundError' || e.name == 'PrinterSama' ? pesanPilih(e) : s.cara == 'ble' ? 'Gagal lewat Bluetooth LE. Lihat Rincian teknis di Ukuran dan printer.' : 'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.', 1);
   }
   $('k-cetak').disabled = $('k-tes').disabled = false;
 }
@@ -170,7 +155,7 @@ $('k-simpan').onclick = () => {
 };
 $('k-baru').onclick = () => { s.kini = { kategori: s.kini.kategori, judul: '', isi: '', lokasi: s.kini.lokasi, tgl: s.kini.tgl, qr: '' }; tulis(); isiForm(); tampil(); $('k-judul').focus() };
 function petunjuk() {
-  $('k-ganti').hidden = s.cara != 'serial';
+  $('k-ganti').hidden = s.cara == 'rawbt';
   $('k-bantu').textContent = s.cara == 'rawbt' ? 'Pasang RawBT dari Play Store, lalu pilih printer di sana satu kali.' : s.cara == 'ble' ? 'Pilih printer saat diminta. Hanya jalan kalau printer mendukung BLE.' : s.cara == 'serial' ? 'Pasangkan printer di pengaturan Bluetooth dulu. Pilih printernya sekali saat cetak pertama.' : 'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim, lalu pilih aplikasi printernya.';
 }
 $('k-cara').replaceChildren(...CARA.map(([v, t]) => new Option(t, v)));

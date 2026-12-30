@@ -54,6 +54,7 @@ body.kotak .dock.k{display:flex}#k-cetak,#k-cetak[hidden]+#k-bagi,#k-cetak[hidde
 <details><summary>Printer label</summary><div>
 <p id="r-bantu"></p>
 <label>Kepekatan cetak<select id="pekat"><option value="">Ikuti printer</option><option value="6">Tipis</option><option value="8">Sedang</option><option value="11">Pekat</option><option value="14">Sangat pekat</option></select></label>
+<label id="l-laju" hidden>Kecepatan kirim<select id="laju"><option value="aman">Aman</option><option value="sedang">Sedang</option><option value="cepat">Cepat, bisa gagal</option></select></label>
 <div id="r-alat" style="display:grid;gap:12px"><div class="dua"><button type="button" id="r-tes">Tes cetak</button><button type="button" id="r-ganti">Pilih printer lain</button></div>
 <label>Rincian teknis<pre id="r-log" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--ink)"></pre></label></div>
 <div class="dua" style="grid-template-columns:1fr"><button type="button" id="prn" disabled>Unduh file TSPL</button></div>
@@ -376,22 +377,24 @@ function toPdf(ls){
   return new Blob(parts,{type:'application/pdf'});
 }
 const pekat=()=>$('pekat').value?`DENSITY ${$('pekat').value}\r\n`:'';
-const toPrn=ls=>new Blob(ls.flatMap(l=>[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBITMAP 0,0,${Math.ceil(l.w/8)},${l.h},0,`,pack(l),'\r\nPRINT 1\r\n']),{type:'application/octet-stream'});
+// hemat: hanya kirim area yang ada isinya, untuk jalur BLE yang lambat
+const potongKosong=l=>{const[x0,y0,x1,y1]=bbox({b:l.bits,w:l.w,h:l.h})||[0,0,8,1],a=x0>>3,n=Math.ceil(x1/8)-a,w=n*8,h=y1-y0,bits=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w&&a*8+x<l.w;x++)bits[y*w+x]=l.bits[(y+y0)*l.w+a*8+x];return{x:a*8,y:y0,w,h,bits}};
+const toPrn=(ls,hemat)=>new Blob(ls.flatMap(l=>{const g=hemat?potongKosong(l):{...l,x:0,y:0};return[`SIZE ${l.mmW} mm,${l.mmH} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBITMAP ${g.x},${g.y},${Math.ceil(g.w/8)},${g.h},0,`,pack(g),'\r\nPRINT 1\r\n']}),{type:'application/octet-stream'});
 const save=async(filename,data)=>{try{await dls.save({filename,data});say('File diunduh.')}catch(e){say('File belum disimpan. Coba lagi.',1)}};
 $('pdf').onclick=()=>save('resi-label.pdf',toPdf(labels));
 $('prn').onclick=()=>save('resi-label.prn',toPrn(labels));
 $('png').onclick=()=>canvas(labels[0]).toBlob(b=>save('resi-label.png',b));
 // cetak langsung ke printer label (TSPL)
 const catatR=t=>{const e=$('r-log');e.textContent=(e.textContent+'\n'+new Date().toLocaleTimeString('id-ID')+' '+t).trim().split('\n').slice(-14).join('\n')};
-const gagalR=e=>say(e.name=='NotFoundError'?'Printer belum dipilih.':e.name=='PrinterSama'?'Itu printer Label Kotak. Pilih Xprinter untuk resi.':'Gagal mengirim. Pastikan printer menyala, sudah dipasangkan, dan tidak dipakai aplikasi lain.',1);
+const gagalR=e=>say(e.name=='NotFoundError'?'Printer belum dipilih.':e.name=='PrinterSama'?'Itu printer Label Kotak. Pilih Xprinter untuk resi.':'Gagal mengirim. Pastikan printer menyala dan tidak dipakai aplikasi lain. Rinciannya ada di Printer label.',1);
 async function cetakResi(data,nama){
   const tombol=['cetak','r-tes','r-ganti'],awal=tombol.map(i=>$(i).disabled);tombol.forEach(i=>$(i).disabled=true);catatR(nama);
-  try{await printerBt.kirim('resi',data,say,catatR,{potong:1024,tunggu:10});say('Terkirim ke printer.')}catch(e){console.error(e);gagalR(e)}
+  try{await(printerBt.ada?printerBt.kirim('resi',data,say,catatR,{potong:1024,tunggu:10}):printerBt.kirimBle('resi',data,say,catatR,$('laju').value));say('Terkirim ke printer.')}catch(e){console.error(e);gagalR(e)}
   tombol.forEach((i,n)=>$(i).disabled=awal[n]);
 }
-$('cetak').onclick=async()=>cetakResi(new Uint8Array(await toPrn(labels).arrayBuffer()),labels.length+' label');
+$('cetak').onclick=async()=>cetakResi(new Uint8Array(await toPrn(labels,!BT.ada).arrayBuffer()),labels.length+' label');
 $('r-tes').onclick=()=>{const[W,H]=dim();cetakResi(enc(`SIZE ${W} mm,${H} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\n${pekat()}CLS\r\nBOX 16,16,${W*8-16},${H*8-16},4\r\nTEXT 48,48,"3",0,1,1,"TES CETAK"\r\nTEXT 48,88,"3",0,1,1,"Label ${W} x ${H} mm"\r\nPRINT 1\r\n`),'tes cetak')};
-$('r-ganti').onclick=()=>printerBt.ganti('resi').then(()=>say('Printer dipilih.'),gagalR);
+$('r-ganti').onclick=()=>(BT.ada?printerBt.ganti('resi'):printerBt.pilihBle('resi')).then(()=>say('Printer dipilih.'),gagalR);
 // jenis file kadang kosong saat ditempel dari iPad, jadi isi awalnya ikut diperiksa
 const kenali=async x=>{if(x.type=='application/pdf'||x.type.startsWith('image/'))return x;const b=await x.slice(0,5).text().catch(()=>'');return b=='%PDF-'?new File([x],x.name||'resi.pdf',{type:'application/pdf'}):null};
 const terima=async f=>{f=(await Promise.all([...f].map(kenali))).filter(Boolean);if(!f.length){say('File ini bukan PDF atau gambar.',1);return false}$('kotak-tempel').hidden=true;files=f;location.hash='resi';run();return true};
@@ -409,11 +412,11 @@ addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('seret')});
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('seret');terima(e.dataTransfer.files)});
 addEventListener('paste',e=>{const f=e.clipboardData?.files;if(f?.length){e.preventDefault();terima([...f])}else if(e.target.closest?.('#t-isi')){e.preventDefault();say('iPad tidak meneruskan PDF lewat tempel. Pakai Pilih PDF, atau tempel gambar resinya.',1)}});
-const keys=['size','cw','ch','dir'],BT=self.printerBt;
+const keys=['size','cw','ch','dir'],BT=self.printerBt,BISA=BT.ada||BT.adaBle;
 try{const o=JSON.parse(localStorage.resi||'{}');keys.forEach(k=>o[k]&&($(k).value=o[k]))}catch{}
-$('cetak').hidden=$('r-alat').hidden=!BT.ada;$('salin').hidden=BT.ada||!self.ClipboardItem;
+$('cetak').hidden=$('r-alat').hidden=!BISA;$('l-laju').hidden=BT.ada||!BT.adaBle;try{$('laju').value=localStorage.laju||'aman'}catch{}$('laju').onchange=()=>{try{localStorage.laju=$('laju').value}catch{}};$('salin').hidden=BISA||!self.ClipboardItem;
 $('salin').onclick=()=>salinGambar(labels[0],labels.length,say);
-$('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim, lalu pilih aplikasi printernya.';
+$('r-bantu').textContent=BT.ada?'Pasangkan Xprinter di pengaturan Bluetooth dulu, lalu tekan Cetak dan pilih printernya.':BT.adaBle?'Nyalakan Xprinter, tekan Cetak, lalu pilih printernya. Kalau berhenti di tengah, matikan lalu nyalakan lagi printernya sebelum mengulang.':'Browser ini tidak bisa mencetak langsung, termasuk di iPad dan iPhone. Tekan Kirim lalu pilih aplikasi printernya, atau buka halaman ini di Bluefy.';
 try{$('pekat').value=localStorage.pekat||''}catch{}
 $('pekat').onchange=()=>{try{localStorage.pekat=$('pekat').value}catch{}};
 $('cus').hidden=$('size').value!='custom';
